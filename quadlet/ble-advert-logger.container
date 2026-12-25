@@ -4,7 +4,7 @@ Wants=bluetooth.service
 After=bluetooth.service
 
 [Container]
-Image=localhost/ble-advert-logger:latest
+Image=localhost/ble-advert-logger:0.2.0
 ContainerName=ble-advert-logger
 
 Volume=/run/dbus/system_bus_socket:/run/dbus/system_bus_socket:ro
@@ -12,10 +12,9 @@ Volume=/etc/ble-advert-logger:/config:ro
 Volume=/var/lib/ble-advert-logger:/data
 
 SecurityLabelDisable=true
+Exec=--config /config/config.yml --duration 20
 
 [Service]
-Restart=always
-RestartSec=5
-
-[Install]
-WantedBy=multi-user.target
+Type=oneshot
+TimeoutStartSec=45s
+TimeoutStopSec=10s

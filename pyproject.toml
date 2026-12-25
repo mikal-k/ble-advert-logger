@@ -4,11 +4,11 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ble-advert-logger"
-version = "0.1.0"
-description = "Passive BLE advertising logger with simple service-data decoders"
-requires-python = ">=3.9"
+version = "0.2.0"
+description = "One-shot BLE sensor collector for BlueZ"
+requires-python = ">=3.12"
 dependencies = [
-  "bleak>=0.22",
+  "bleak>=3.0,<4",
   "PyYAML>=6.0"
 ]
 

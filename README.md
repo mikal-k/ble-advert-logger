@@ -1,221 +1,78 @@
-# ble-advert-logger
+# ble-advert-logger 0.2.0
 
-Passive Bluetooth LE advertisement logger for Linux/BlueZ.
+One active BlueZ scan for all configured sensors, without pairing. The host
+runs bluetoothd. A rootful Podman Quadlet uses the host system D-Bus.
+The timer schedules a 20-second scan every minute with a 45-second startup
+timeout. The container normally disappears between scans.
 
-The app listens to BLE advertisements through the host BlueZ service over
-system D-Bus, decodes known service data, and writes JSON files.
+## Upgrade from 0.1 on Rocky
 
-Initial decoder:
+Review quadlet/upgrade.sh then run sudo bash quadlet/upgrade.sh MAC_ADDRESS.
+It expects the old Quadlet, temperature helper, config and active service.
+It builds a separate image, runs tests and tries a scan with isolated output.
+It retains device labels, rewrites the deployed YAML in the new format and
+disables JSONL by default. It backs up the previous installation and prints
+a rollback command. Keep the old :latest image. Zabbix agent changes are
+separate and must be undone separately. Do not commit local sensor addresses.
 
-* BLE temperature service data
-* UUID: `00002a6e-0000-1000-8000-00805f9b34fb`
-* Format: signed little-endian int16, centi-degrees Celsius
-* Example: `aa 07` -> `19.62 °C`
+## Fresh installation
 
-## Status
+Use a recent Podman supporting Type=oneshot for .container, systemd, BlueZ
+and a BLE adapter. The unit uses SecurityLabelDisable for D-Bus access.
+Review this tradeoff before deployment. From the project root run
 
-Early working prototype.
+    sudo podman build -t localhost/ble-advert-logger:0.2.0 .
+    sudo mkdir -p /etc/ble-advert-logger /var/lib/ble-advert-logger /etc/containers/systemd
+    sudo install -m 0644 config.example.yml /etc/ble-advert-logger/config.yml
+    sudoedit /etc/ble-advert-logger/config.yml
+    sudo install -m 0644 quadlet/*.container /etc/containers/systemd/
+    sudo install -m 0644 quadlet/*.timer /etc/systemd/system/
+    sudo systemctl daemon-reload
+    sudo systemctl enable --now ble-advert-logger.timer
 
-Confirmed working with:
+Replace example addresses before starting. Use one MAC per device and unique
+labels. Type standard reads signed little-endian centidegrees from 0x2A6E.
+Type switchbot reads Outdoor Meter temperature and humidity from company
+0x0969 and battery from service 0xFD3D. Add more entries with sudoedit.
+The next scan reloads the config. All unknown devices are ignored.
 
-* Rocky Linux
-* BlueZ on the host
-* rootful Podman
-* host system D-Bus mounted into the container
+## Operations
 
-## Supported runtimes
+    sudo systemctl list-timers ble-advert-logger.timer
+    sudo journalctl -u ble-advert-logger.service -n 30
+    sudo cat /var/lib/ble-advert-logger/latest.json
 
-| Runtime                      | Status                  |
-| ---------------------------- | ----------------------- |
-| Rootful Podman + Quadlet     | Primary target          |
-| Rootful Podman manually      | Supported               |
-| Podman systemd service       | Legacy fallback         |
-| Docker Engine on Linux/BlueZ | Best effort             |
-| Rootless Podman              | Not supported initially |
-| Docker Desktop macOS/Windows | Not supported           |
+The service fails when it receives no configured temperatures. Check the
+journal for individual missing labels. A new scan runs on the next tick.
+There is no automatic restart of host Bluetooth. Increase scan duration and
+timeouts together for slow advertisers. A silent sensor and an unchanged
+measurement from a sensor that keeps transmitting are different faults.
 
-## Host requirements
+The atomic latest.json snapshot uses one key per MAC and metric. Each row
+keeps its own seen_epoch (host receipt time, not sensor sample time). BlueZ
+may include cached fields. A missing field keeps its old timestamp. Old
+0.1 keys are dropped on first write. Optional JSONL logs the last reading
+per field per scan. Install contrib/logrotate.conf in /etc/logrotate.d/
+if using the example events.jsonl path.
 
-This is not a self-contained Bluetooth container.
+## Zabbix
 
-Bluetooth stays on the host:
+Install contrib/zabbix/ble-advert-metric as /usr/local/bin/ble-advert-temperature
+(mode 0755). Keep the existing ble.temp[*] UserParameter. Install the additional
+definitions from contrib/zabbix/userparameters.conf in the active agent Include
+directory and restart the agent. Verify agent access to latest.json. On fresh
+installs enable the commented temperature definition exactly once.
 
-```text
-host bluetoothd + hci0
-        |
-        | /run/dbus/system_bus_socket
-        v
-ble-advert-logger container
-```
+Create numeric items ble.temp[label] (float), ble.age[label] (seconds),
+ble.rssi[label] (float, dBm) and for Outdoor Meter ble.humidity[label] and
+ble.battery[label] (percent). Poll once a minute. Age tracks temperature.
+Use age > 300 or nodata on age for 5 minutes to catch absent sensors.
+Stale or missing values produce no numeric result and can mark the item
+unsupported. Battery expires after 24 hours, other readings after 300 seconds.
+No Zabbix server configuration is changed automatically.
 
-The host must provide:
+## Tests
 
-* working Bluetooth hardware
-* running `bluetooth.service`
-* `/run/dbus/system_bus_socket` mounted into the container
-* config mounted as `/config/config.yml`
-* writable data directory mounted as `/data`
+With Python and PyYAML installed, run
 
-Rootless containers may fail with D-Bus errors such as:
-
-```text
-authentication failed: REJECTED: ['EXTERNAL']
-```
-
-Use rootful Podman/Quadlet first.
-
-## Output
-
-Program logs go to stdout/stderr.
-
-BLE data is written to:
-
-```text
-/data/events.jsonl
-/data/latest.json
-```
-
-Suggested host paths:
-
-```text
-/etc/ble-advert-logger/config.yml
-/var/lib/ble-advert-logger/events.jsonl
-/var/lib/ble-advert-logger/latest.json
-```
-
-## Build
-
-```bash
-sudo podman build -t localhost/ble-advert-logger:latest .
-```
-
-## Quick test
-
-```bash
-sudo mkdir -p /etc/ble-advert-logger /var/lib/ble-advert-logger
-sudo cp config.example.yml /etc/ble-advert-logger/config.yml
-```
-
-```bash
-sudo podman run --rm \
-  --name ble-advert-logger-test \
-  --security-opt label=disable \
-  -v /run/dbus/system_bus_socket:/run/dbus/system_bus_socket:ro \
-  -v /etc/ble-advert-logger:/config:ro \
-  -v /var/lib/ble-advert-logger:/data \
-  localhost/ble-advert-logger:latest \
-  --config /config/config.yml \
-  --duration 60
-```
-
-```bash
-sudo cat /var/lib/ble-advert-logger/latest.json
-```
-
-## Quadlet
-
-```bash
-sudo mkdir -p /etc/containers/systemd
-sudo cp quadlet/ble-advert-logger.container /etc/containers/systemd/
-sudo systemctl daemon-reload
-sudo systemctl start ble-advert-logger.service
-```
-
-Logs:
-
-```bash
-sudo journalctl -u ble-advert-logger.service -f
-```
-
-Data:
-
-```bash
-sudo tail -f /var/lib/ble-advert-logger/events.jsonl
-```
-
-## Native Python install
-
-Native mode does not use containers. It still requires Linux, BlueZ, and access
-to the host system D-Bus.
-
-Install the needed host packages with your distribution package manager:
-
-```text
-python3
-python3-venv
-bluez
-```
-
-Make sure Bluetooth is running:
-
-```bash
-sudo systemctl enable --now bluetooth
-```
-
-Install the app under `/opt`:
-
-```bash
-sudo mkdir -p /opt/ble-advert-logger
-sudo chown "$USER:$USER" /opt/ble-advert-logger
-
-git clone https://github.com/mikal-k/ble-advert-logger.git /opt/ble-advert-logger
-cd /opt/ble-advert-logger
-
-python3 -m venv .venv
-.venv/bin/pip install .
-```
-
-Create config and data directories:
-
-```bash
-sudo mkdir -p /etc/ble-advert-logger /var/lib/ble-advert-logger
-sudo cp config.example.yml /etc/ble-advert-logger/config.yml
-```
-
-For native mode, config paths should normally be:
-
-```yaml
-log:
-  jsonl_path: /var/lib/ble-advert-logger/events.jsonl
-  latest_path: /var/lib/ble-advert-logger/latest.json
-  stdout: false
-```
-
-Run manually:
-
-```bash
-sudo /opt/ble-advert-logger/.venv/bin/ble-advert-logger \
-  --config /etc/ble-advert-logger/config.yml
-```
-
-For a systemd service, see:
-
-```text
-systemd/ble-advert-logger-native.service.example
-```
-
-
-## Example config
-
-```yaml
-devices:
-  C4:5E:DE:F2:10:62:
-    label: hallway_temperature
-    notes: "P T 800307"
-
-log:
-  jsonl_path: /data/events.jsonl
-  latest_path: /data/latest.json
-  stdout: false
-```
-
-Use `stdout: true` while debugging.
-
-## Current limitations
-
-* JSONL and latest-JSON only
-* one built-in decoder so far
-* no database sink yet
-* no MQTT, Prometheus, or Zabbix output yet
-* rootless containers are not supported initially
-
+    PYTHONPATH=src python3 -m unittest discover -s tests -v

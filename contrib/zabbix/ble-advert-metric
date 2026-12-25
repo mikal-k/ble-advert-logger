@@ -1,0 +1,33 @@
+#!/usr/bin/env python3
+import json
+import math
+import sys
+import time
+from pathlib import Path
+
+path = Path("/var/lib/ble-advert-logger/latest.json")
+fields = {"temp": "temperature_c", "humidity": "humidity_pct",
+          "battery": "battery_pct", "rssi": "rssi"}
+
+
+def read_metric(data, label, metric, now):
+    age_only = metric == "age"
+    field = fields["temp" if age_only else metric]
+    rows = [r for r in data.values() if r.get("label") == label and field in r]
+    row = max(rows, key=lambda r: r["seen_epoch"])
+    age = now - row["seen_epoch"]
+    if not math.isfinite(age) or age < 0:
+        raise ValueError("invalid timestamp")
+    if age_only:
+        return int(age)
+    if age > (86400 if metric == "battery" else 300):
+        raise ValueError("stale reading")
+    return row[field]
+
+
+if __name__ == "__main__":
+    try:
+        print(read_metric(json.loads(path.read_text()), sys.argv[1],
+                          sys.argv[2] if len(sys.argv) > 2 else "temp", time.time()))
+    except (KeyError, IndexError, ValueError, OSError, TypeError):
+        sys.exit(1)
