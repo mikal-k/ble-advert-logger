@@ -4,6 +4,7 @@ Wants=bluetooth.service
 After=bluetooth.service
 
 [Container]
+Network=none
 Image=localhost/ble-advert-logger:0.2.0
 ContainerName=ble-advert-logger
 
