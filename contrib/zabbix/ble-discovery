@@ -1,0 +1,21 @@
+#!/usr/bin/python3
+import json
+import re
+import sys
+import yaml
+
+def discover(cfg, kind):
+    output = []
+    labels = set()
+    for info in cfg["devices"].values():
+        label = info["label"]
+        if not re.fullmatch(r"[a-zA-Z0-9_.-]+", label) or label in labels:
+            raise ValueError("Invalid or duplicate BLE label")
+        labels.add(label)
+        if info.get("type", "standard") == kind:
+            output.append({"{#LABEL}" if kind == "switchbot" else "{#STANDARD}": label})
+    return output
+
+if __name__ == "__main__":
+    with open("/etc/ble-advert-logger/config.yml") as f:
+        print(json.dumps(discover(yaml.safe_load(f), sys.argv[1])))

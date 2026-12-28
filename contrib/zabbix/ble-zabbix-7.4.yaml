@@ -1,0 +1,153 @@
+zabbix_export:
+  version: '7.4'
+  template_groups:
+  - uuid: f7d64274e1614b51a0cbc78c8d23aa2a
+    name: Templates/BLE advert logger
+  templates:
+  - uuid: 63d0a6d1b6434c6f8738842c7cc94297
+    template: BLE advert logger by Zabbix agent
+    name: BLE advert logger by Zabbix agent
+    groups:
+    - name: Templates/BLE advert logger
+    discovery_rules:
+    - uuid: d5f4141b73c8483c8ed2f2fae225c4e2
+      name: BLE discovery switchbot
+      key: ble.discovery.switchbot
+      delay: 5m
+      lifetime: 30d
+      item_prototypes:
+      - uuid: 9fbd018bc0ca4ef5b04d8b16384a66fb
+        name: 'BLE {#LABEL}: Temperature'
+        key: ble.temp[{#LABEL}]
+        delay: 1m
+        value_type: FLOAT
+        units: °C
+        tags:
+        - tag: sensor
+          value: '{#LABEL}'
+      - uuid: b24ce561f49b440f920f4b645221fc5f
+        name: 'BLE {#LABEL}: Humidity'
+        key: ble.humidity[{#LABEL}]
+        delay: 1m
+        value_type: UNSIGNED
+        units: '%'
+        tags:
+        - tag: sensor
+          value: '{#LABEL}'
+      - uuid: b1befbab2822473fa891c0370155bd78
+        name: 'BLE {#LABEL}: Battery'
+        key: ble.battery[{#LABEL}]
+        delay: 1m
+        value_type: UNSIGNED
+        units: '%'
+        tags:
+        - tag: sensor
+          value: '{#LABEL}'
+        trigger_prototypes:
+        - uuid: 259b9e5c3cca49789d3aa7b7db6a2abc
+          expression: last(/BLE advert logger by Zabbix agent/ble.battery[{#LABEL}])<=20
+          name: 'BLE {#LABEL}: Battery at or below 20%'
+          priority: WARNING
+      - uuid: 0941c38f7f544e5795e68d1d7fe38aaf
+        name: 'BLE {#LABEL}: Temperature age'
+        key: ble.age[{#LABEL}]
+        delay: 1m
+        value_type: UNSIGNED
+        units: s
+        tags:
+        - tag: sensor
+          value: '{#LABEL}'
+        trigger_prototypes:
+        - uuid: 75187ddbac4e44798c9c42d8bfc6ccaf
+          expression: last(/BLE advert logger by Zabbix agent/ble.age[{#LABEL}])>300 or nodata(/BLE advert logger by Zabbix agent/ble.age[{#LABEL}],5m)=1
+          name: 'BLE {#LABEL}: Temperature stale or missing'
+          priority: WARNING
+      - uuid: 040d69ac5fc94741bfae4f94ab0eddfb
+        name: 'BLE {#LABEL}: RSSI'
+        key: ble.rssi[{#LABEL}]
+        delay: 1m
+        value_type: FLOAT
+        units: dBm
+        tags:
+        - tag: sensor
+          value: '{#LABEL}'
+      graph_prototypes:
+      - uuid: 334cd3deaee04f83abe4ab7e54b6fa08
+        name: 'BLE {#LABEL}: Temperature'
+        graph_items:
+        - color: 199C0D
+          item:
+            host: BLE advert logger by Zabbix agent
+            key: ble.temp[{#LABEL}]
+      - uuid: 03ed86a6585143529d49d14ce318b89f
+        name: 'BLE {#LABEL}: Humidity'
+        graph_items:
+        - color: 2468AC
+          item:
+            host: BLE advert logger by Zabbix agent
+            key: ble.humidity[{#LABEL}]
+      - uuid: 0b0cf7f1a62647e882230ea0d2b53324
+        name: 'BLE {#LABEL}: Battery'
+        graph_items:
+        - color: AF7400
+          item:
+            host: BLE advert logger by Zabbix agent
+            key: ble.battery[{#LABEL}]
+      - uuid: b5b4433db22b4ddd92776c17d51fac89
+        name: 'BLE {#LABEL}: Temperature age'
+        graph_items:
+        - color: E85438
+          item:
+            host: BLE advert logger by Zabbix agent
+            key: ble.age[{#LABEL}]
+      - uuid: 1028efb160bf4821b1ddaceb2288e49f
+        name: 'BLE {#LABEL}: RSSI'
+        graph_items:
+        - color: 7956AB
+          item:
+            host: BLE advert logger by Zabbix agent
+            key: ble.rssi[{#LABEL}]
+    - uuid: a13cdc68aca64957b3fadb9dd4964a9b
+      name: BLE discovery standard
+      key: ble.discovery.standard
+      delay: 5m
+      lifetime: 30d
+      item_prototypes:
+      - uuid: 68da2904c0964767b016e63be804e203
+        name: 'BLE {#STANDARD}: Temperature age'
+        key: ble.age[{#STANDARD}]
+        delay: 1m
+        value_type: UNSIGNED
+        units: s
+        tags:
+        - tag: sensor
+          value: '{#STANDARD}'
+        trigger_prototypes:
+        - uuid: a493f884df344a8287602eb427e4a6a2
+          expression: last(/BLE advert logger by Zabbix agent/ble.age[{#STANDARD}])>300 or nodata(/BLE advert logger by Zabbix agent/ble.age[{#STANDARD}],5m)=1
+          name: 'BLE {#STANDARD}: Temperature stale or missing'
+          priority: WARNING
+      - uuid: b01a37e36646414b88f58d46880bf729
+        name: 'BLE {#STANDARD}: RSSI'
+        key: ble.rssi[{#STANDARD}]
+        delay: 1m
+        value_type: FLOAT
+        units: dBm
+        tags:
+        - tag: sensor
+          value: '{#STANDARD}'
+      graph_prototypes:
+      - uuid: 978e88a5c67a4a68b88da16706fedf4e
+        name: 'BLE {#STANDARD}: Temperature age'
+        graph_items:
+        - color: E85438
+          item:
+            host: BLE advert logger by Zabbix agent
+            key: ble.age[{#STANDARD}]
+      - uuid: f369b5e6268542e48ffefe4ec0db2df3
+        name: 'BLE {#STANDARD}: RSSI'
+        graph_items:
+        - color: 7956AB
+          item:
+            host: BLE advert logger by Zabbix agent
+            key: ble.rssi[{#STANDARD}]
